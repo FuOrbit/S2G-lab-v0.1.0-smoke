@@ -21,7 +21,7 @@ def build_index(jsonl_dir, index_dir, threads=8):
                     "--storePositions", "--storeDocvectors", "--storeRaw"], check=True)
 
 
-def prepare():
+def prepare(portable=None):
     sys.dont_write_bytecode = True
     from datasets import load_dataset
     from huggingface_hub import snapshot_download
@@ -43,7 +43,14 @@ def prepare():
 
     question_csv = root / "hotpotqa_dev.csv"
     revision = CFG["data_revision"]
-    dataset = load_dataset("hotpotqa/hotpot_qa", "distractor", revision=revision, split="validation")
+    if portable:
+        portable = portable.resolve()
+        local_dev = portable / "validation-00000-of-00001.parquet"
+        if digest(local_dev) != "c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6":
+            raise ValueError("Development set checksum mismatch")
+        dataset = load_dataset("parquet", data_files=str(local_dev), split="train")
+    else:
+        dataset = load_dataset("hotpotqa/hotpot_qa", "distractor", revision=revision, split="validation")
     writer = runpy.run_path(str(source / "data/prepare_hotpotqa.py"))["save_split_to_csv"]
     temp = question_csv.with_suffix(".tmp")
     writer(dataset, temp)
@@ -51,7 +58,15 @@ def prepare():
 
     # Only publish a completed resource directory. Each failed attempt is isolated.
     ready = root / "resources.json"
-    if ready.exists():
+    if portable:
+        work = portable
+        info = json.loads((work / "bm25.json").read_text())
+        if info["upstream"] != PIN:
+            raise ValueError("Portable corpus belongs to a different upstream revision")
+        for name, checksum in info["index_files"].items():
+            if Path(name).name != name or digest(work / "bm25_search/index" / name) != checksum:
+                raise ValueError(f"Index file verification failed: {name}")
+    elif ready.exists():
         info = json.loads(ready.read_text())
         if info["upstream"] != PIN:
             raise ValueError("Use a fresh S2G_DATA for a different upstream revision")
@@ -68,11 +83,11 @@ def prepare():
     settings = work / "bm25_search/corpus/retriever_settings.pkl"
     with settings.open("rb") as handle:
         index = pickle.load(handle)["index_dir"]
-    searcher = LuceneSearcher(index)
+    searcher = LuceneSearcher(str(work / index))
     if not searcher.search("Albert Einstein", k=1):
         raise ValueError("BM25 index returned no matches for the control query")
     corpus_hash = digest(corpus)
-    if ready.exists() and corpus_hash != info["corpus_sha256"]:
+    if (portable or ready.exists()) and corpus_hash != info["corpus_sha256"]:
         raise ValueError("Cached corpus differs from the recorded checksum")
     if not corpus.stat().st_size:
         raise ValueError("Empty corpus")
@@ -85,8 +100,10 @@ def prepare():
 
 
 if __name__ == "__main__":
-    task_parser(__doc__).parse_args()
+    parser = task_parser(__doc__)
+    parser.add_argument("--portable", type=Path, help="Use the prepared Windows corpus/index/dev directory")
+    args = parser.parse_args()
     os.environ.setdefault("HF_HOME", str(data_root() / "huggingface"))
     with (data_root() / ".prepare.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        prepare()
+        prepare(args.portable)

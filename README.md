@@ -1,18 +1,20 @@
 # S2G-RAG 实验交接
 
-你维护 Windows 上的 Git 仓库，同学在 Linux GPU 服务器运行。第一版标签为 `v0.1.0-smoke`，任务名为 `hotpotqa_bm25_smoke`。交付目标是用 HotpotQA 开发集的前 32 道题生成真实轨迹，并在 Windows 上独立复算 EM、F1。
+你维护 Windows 上的 Git 仓库，同学在 Linux GPU 服务器运行。本地索引交接版标签为 `v0.2.0-portable`，任务名为 `hotpotqa_bm25_smoke`。交付目标是用 HotpotQA 开发集的前 32 道题生成真实轨迹，并在 Windows 上独立复算 EM、F1。
 
-**验证状态**　Windows 端可用 Python 3.11 标准库运行评分、结果验证和测试。Linux 安装、真实索引、模型加载和 GPU 推理需要在同学的机器上验收。当前版本以发布的 HotpotQA 重训 LoRA 做推理。正式 12 组实验列在 `configs/experiments.json`，待本版往返验收后开发其余入口。
+**验证状态**　Windows 端可用 Python 3.11 标准库运行评分、结果验证和测试。Linux 端的模型加载及 GPU 推理需要在同学的机器上验收。当前版本以发布的 HotpotQA 重训 LoRA 做推理。正式 12 组实验列在 `configs/experiments.json`，待本版往返验收后开发其余入口。
 
 ## 1. 项目负责人发布仓库
+
+**复用本地 HotpotQA 索引**　使用带有 `scripts/prepare.py --portable` 的版本，将 `runtime/hotpot-portable` 下的 `bm25.json`、`bm25_search` 和 `validation-00000-of-00001.parquet` 一起复制到 Linux 持久盘。模型登录完成后，将第 2 节的 prepare 命令替换为 `.venv/bin/python scripts/prepare.py --task hotpotqa_bm25_smoke --portable /实际路径/hotpot-portable`。该目录需保留到实验结束。索引与文档库均按校验清单验收。模型获取方法见[两个 Llama 模型的安装教程](docs/llama-models.md)。
 
 在 GitHub 创建空的私有仓库，向同学的 GitHub 账号发送协作邀请。项目根目录使用以下 PowerShell 命令，替换示例地址。
 
 ```powershell
 git remote add origin https://github.com/YOUR_ACCOUNT/s2g-rag-repro.git
 git push -u origin main
-git push origin v0.1.0-smoke
-git rev-parse "v0.1.0-smoke^{commit}"
+git push origin v0.2.0-portable
+git rev-parse "v0.2.0-portable^{commit}"
 ```
 
 发送给同学的交接信息包括仓库地址、标签、上述提交号、任务名、结果接收位置及约定的租机上限。修改配置或代码后提交新版本并使用新标签。
@@ -22,7 +24,7 @@ git rev-parse "v0.1.0-smoke^{commit}"
 选择带 CUDA 的 Linux 实例。论文参考硬件为 2 × 48 GB；单卡可先用 48 GB 或 80 GB 试跑。需要 Python 3.11（含 venv）、Git、JDK 21、可用的 NVIDIA 驱动，以及已获两个 Meta 基座访问权限的 Hugging Face 账号。建库期间程序会把 BEIR HotpotQA 语料读入系统内存。开机前核对系统内存和持久盘，使用 `free -h`、`df -h .`、`nvidia-smi`、`java -version` 检查机器。建议将项目和数据均放在持久盘上。
 
 ```bash
-git clone --branch v0.1.0-smoke https://github.com/YOUR_ACCOUNT/s2g-rag-repro.git
+git clone --branch v0.2.0-portable https://github.com/YOUR_ACCOUNT/s2g-rag-repro.git
 cd s2g-rag-repro
 git rev-parse HEAD
 cp env.example .env
