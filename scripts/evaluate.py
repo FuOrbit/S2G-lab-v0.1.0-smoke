@@ -54,7 +54,8 @@ def final_rows(paths, expected, max_turns):
                     em, f1 = scores(row["Reasoner Answer"], gold)
                     if row["Correct Answer"].lower() != str(bool(em)).lower():
                         raise ValueError(f"EM disagrees with upstream flag: {qid}")
-                    finals[qid] = (row, em, f1)
+                    answer = {k: row[k] for k in ("Turn", "Reasoner Answer", "Gold Answer")}
+                    finals[qid] = (answer, em, f1)
     if ids != finals.keys():
         raise ValueError(f"Missing terminal rows: {sorted(ids - finals.keys())[:10]}")
     return finals

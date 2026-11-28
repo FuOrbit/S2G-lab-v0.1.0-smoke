@@ -1,8 +1,10 @@
 # S2G-RAG 实验交接
 
+**GPU 执行人从[完整操作手册](docs/GPU-操作手册.md)开始。** 版本 `v0.3.0-full` 包含 32 题试跑、12 组全量实验和最终交付规范。下文保留 `v0.2.0-portable` 的试跑说明。
+
 你维护 Windows 上的 Git 仓库，同学在 Linux GPU 服务器运行。本地索引交接版标签为 `v0.2.0-portable`，任务名为 `hotpotqa_bm25_smoke`。交付目标是用 HotpotQA 开发集的前 32 道题生成真实轨迹，并在 Windows 上独立复算 EM、F1。
 
-**验证状态**　Windows 端可用 Python 3.11 标准库运行评分、结果验证和测试。Linux 端的模型加载及 GPU 推理需要在同学的机器上验收。当前版本以发布的 HotpotQA 重训 LoRA 做推理。正式 12 组实验列在 `configs/experiments.json`，待本版往返验收后开发其余入口。
+**验证状态**　Windows 端可用 Python 3.11 标准库运行评分、结果验证和测试。Linux 端的模型加载及 GPU 推理需要在同学的机器上验收。当前版本以发布的 HotpotQA 重训 LoRA 做推理。正式 12 组实验列在 `configs/experiments.json`，全量执行入口见上方完整操作手册。
 
 ## 1. 项目负责人发布仓库
 

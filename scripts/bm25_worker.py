@@ -5,19 +5,28 @@ import os
 import random
 from pathlib import Path
 
-import numpy as np
-import torch
-from common import CFG
+from common import CFG, task_config
 
 
-def main():
-    source = Path(os.environ["S2G_DATA"]) / "upstream/inference/inference_bm25.py"
-    spec = importlib.util.spec_from_file_location("s2g_bm25", source)
-    upstream = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(upstream)
+def configure(upstream, cfg):
+    method = cfg.get("method", "s2g")
+    if method in ("standard_rag", "without_judge"):
+        upstream.call_suff_gate_batch = lambda questions, *_: ([False] * len(questions), [[] for _ in questions])
+    elif method == "without_sft":
+        trained_gate = upstream.call_suff_gate_batch
+
+        def base_gate(questions, contexts, model, tokenizer):
+            with model.disable_adapter():
+                return trained_gate(questions, contexts, model, tokenizer)
+
+        upstream.call_suff_gate_batch = base_gate
+    if method in ("standard_rag", "without_extractor"):
+        upstream.concat_and_pick_sentences_batch = lambda questions, **kwargs: [None] * len(questions)
+        upstream.merge_evidence_only = lambda titles, texts, _: upstream.concat_raw_retrieved_docs(titles, texts)
     upstream.build_query_from_missing = functools.partial(upstream.build_query_from_missing,
-                                                         max_facts=CFG["max_gap_items"])
-    original = upstream.bm25_search_batch
+                                                         max_facts=cfg["max_gap_items"])
+    search_name = cfg["retriever"] + "_search_batch"
+    original = getattr(upstream, search_name)
 
     def search(queries, past, k=6, remove_repeat_docs=True):
         # Upstream searches the first max(k, 50) hits and filters document IDs.
@@ -40,7 +49,21 @@ def main():
             out_ids.append(list(keys))
         return out_titles, out_texts, out_ids
 
-    upstream.bm25_search_batch = search
+    setattr(upstream, search_name, search)
+
+
+def main():
+    import numpy as np
+    import torch
+
+    cfg = task_config(os.getenv("S2G_TASK", CFG["task"]))
+    source = Path(os.environ["S2G_DATA"]) / "upstream/inference" / f"inference_{cfg['retriever']}.py"
+    spec = importlib.util.spec_from_file_location("s2g_inference", source)
+    upstream = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(upstream)
+    configure(upstream, cfg)
+    # Preserve literal strings such as "NA" in answer columns.
+    upstream.pd.read_csv = functools.partial(upstream.pd.read_csv, keep_default_na=False, dtype={"ID": str, "Answer": str})
     seed = int(os.environ["S2G_SEED"])
     random.seed(seed)
     np.random.seed(seed)

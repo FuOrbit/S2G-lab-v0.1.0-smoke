@@ -1,5 +1,7 @@
 {
-  "release": "planned-after-smoke",
+  "dev_counts": {"triviaqa": 7993, "hotpotqa": 7405, "2wikimultihopqa": 12576},
+  "e5_revision": "f52bf8ec8c7124536f0efb74aca902b2995e5bcd",
+  "trivia_revision": "0f7faf33a3908546c6fd5b73a660e0f8ff173c2f",
   "tasks": [
     [
       "triviaqa",
