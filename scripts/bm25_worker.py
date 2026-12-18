@@ -60,7 +60,12 @@ def main():
     source = Path(os.environ["S2G_DATA"]) / "upstream/inference" / f"inference_{cfg['retriever']}.py"
     spec = importlib.util.spec_from_file_location("s2g_inference", source)
     upstream = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(upstream)
+    if "S2G_4090_THRESHOLD" in os.environ:
+        import json
+        from gpu_runtime import load
+        load(upstream, source, json.loads(os.environ["S2G_4090_THRESHOLD"]))
+    else:
+        spec.loader.exec_module(upstream)
     configure(upstream, cfg)
     # Preserve literal strings such as "NA" in answer columns.
     upstream.pd.read_csv = functools.partial(upstream.pd.read_csv, keep_default_na=False, dtype={"ID": str, "Answer": str})

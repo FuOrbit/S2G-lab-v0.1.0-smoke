@@ -34,20 +34,27 @@ def run_task(run, cfg):
     with questions.open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
         ids = [row["ID"] for row in islice(reader, cfg["start"], cfg["start"] + cfg["count"])]
-        if cfg["task"] in FULL_TASKS and next(reader, None) is not None:
+        if "strategy" not in cfg and cfg["task"] in FULL_TASKS and next(reader, None) is not None:
             raise ValueError("Development split exceeds configured size")
     if len(ids) != cfg["count"] or len(set(ids)) != len(ids):
         raise ValueError("The requested slice is incomplete or contains duplicate IDs")
 
+    if "strategy" in cfg:
+        from check_4090 import fixed_ids
+        if ids != fixed_ids(dataset)[:cfg["count"]]:
+            raise ValueError("IDs or order differ from frozen dev slice")
     manifest = {"run_id": run.name, "project_commit": git(ROOT, "rev-parse", "HEAD"),
                 "upstream": PIN, "config": cfg, "expected_ids": ids,
                 "resources": {k: v for k, v in resource.items() if k not in ("work", "model_paths", "prepare_seconds")}}
     env = {**os.environ, **resource["model_paths"], "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
            "S2G_TASK": cfg["task"]}
+    env.pop("S2G_4090_THRESHOLD", None)
+    if "strategy" in cfg:
+        env["S2G_4090_THRESHOLD"] = json.dumps(cfg["threshold"])
     if cfg["retriever"] == "e5":
         from huggingface_hub import snapshot_download
         revision = MATRIX["e5_revision"]
-        env["E5_MODEL_NAME"] = snapshot_download("intfloat/e5-base-v2", revision=revision,
+        env["E5_MODEL_NAME"] = snapshot_download("intfloat/e5-base-v2", revision=revision, local_files_only="strategy" in cfg,
                                                   allow_patterns=["*.json", "*.txt", "model.safetensors", "pytorch_model.bin"])
         env["E5_CACHE_DIR"] = str(data_root() / "e5-cache" / revision / resource["corpus_sha256"])
         manifest["e5_revision"] = revision
@@ -57,7 +64,7 @@ def run_task(run, cfg):
     save(path, manifest)
     gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
                                    "--format=csv"], text=True)
-    if not (run / "environment.txt").exists():
+    if "strategy" not in cfg and not (run / "environment.txt").exists():
         packages = subprocess.check_output([sys.executable, "-m", "pip", "freeze"], text=True)
         (run / "environment.txt").write_text(platform.platform() + "\n" + sys.version + "\n" + gpu + packages,
                                              encoding="utf-8")

@@ -1,0 +1,16 @@
+{
+  "strategies": {
+    "E0": null,
+    "E1": 0.3,
+    "E2": 0.5,
+    "E3": 0.7
+  },
+  "count": 1000,
+  "smoke": 32,
+  "batch_size": 1,
+  "shard_size": 16,
+  "max_turns": 4,
+  "seed": 42,
+  "top_docs": 6,
+  "max_gap_items": 1
+}

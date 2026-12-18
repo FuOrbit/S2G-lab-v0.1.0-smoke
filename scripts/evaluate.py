@@ -8,7 +8,10 @@ import string
 from collections import Counter
 from pathlib import Path
 
-from common import save
+if __package__:
+    from .common import save
+else:
+    from common import save
 
 csv.field_size_limit(100_000_000)
 
