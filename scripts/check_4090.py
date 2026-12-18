@@ -5,6 +5,7 @@ import json
 import os
 import pickle
 import re
+import runpy
 import subprocess
 import sys
 from importlib.metadata import version
@@ -120,11 +121,13 @@ def preflight(smoke=False):
             search = LuceneSearcher(str(work / pickle.load(h)["index_dir"]))
         if search.num_docs != r["documents"] or not search.search("United States", k=1):
             raise ValueError(f"{dataset}: Lucene index incomplete")
-        search.close()
+        if hasattr(search, "close"):
+            search.close()
         if not smoke:
             cache = root / "e5-cache" / revision / r["corpus_sha256"]
-            sys.path.insert(0, str(source))
-            from utils.corpus_selection import get_retrieval_cache_tag
+            # Standalone checks must leave the pinned checkout clean, even without -B.
+            get_retrieval_cache_tag = runpy.run_path(str(source / "utils/corpus_selection.py"))[
+                "get_retrieval_cache_tag"]
             tag = re.sub(r"[^a-zA-Z0-9_\-]+", "_", str(e5))
             target = cache / f"e5_{tag}_{get_retrieval_cache_tag(dataset)}_kirag_title_context_v1_title__context_"
             emb = target / "doc_embeddings.npy"
